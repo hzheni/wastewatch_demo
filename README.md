@@ -16,6 +16,8 @@ npm run dev       # open http://localhost:3000
 
 On the Audit page: click **1. Scan records**, then **2. Have the agent review all**. Open any case.
 
+On the **Data** page: see the proof. These are the spreadsheets the agent reads (invoices, payments, fleet records, and more). Orange cells are the exact spots where it found a problem.
+
 ## What each screen answers
 
 | Question | Where |
