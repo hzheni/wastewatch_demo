@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { one } from "@/lib/db";
+import DemoMenu from "./demo-menu";
 import "./globals.css";
 
 export const metadata: Metadata = { title: "WasteWatch", description: "AI audit agent that finds, sizes, and helps stop waste in fleet operating spend" };
@@ -14,16 +15,17 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <nav className="top">
           <span className="brand">WasteWatch</span>
-          <Link href="/data">Data</Link>
           <Link href="/">Audit</Link>
-          <Link href="/intake">Pre-payment check</Link>
-          <Link href="/scenarios">Scenarios</Link>
-          <Link href="/eval">How accurate is it?</Link>
+          <Link href="/data">Data</Link>
+          <Link href="/prevent">Prevent and simulate</Link>
+          <Link href="/eval">Accuracy</Link>
+          <span style={{ flex: 1 }} />
+          <DemoMenu />
         </nav>
         <div className={`banner ${live ? "live" : ""}`}>
           {live
-            ? `Live agent: findings come from ${last.judge}. All dollar amounts are still computed by code.`
-            : "MOCK JUDGE: no AI model has been called. Findings come from simple rules so the app can be tested for free. Pick Haiku or Sonnet to use the real agent."}
+            ? `Live agent: findings come from ${last.judge}. Dollar amounts are computed by code.`
+            : "Mock judge: no AI model is called. Findings come from simple rules. Choose Haiku or Sonnet in Demo controls for the live agent."}
         </div>
         <main>{children}</main>
       </body>
