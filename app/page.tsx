@@ -1,78 +1,114 @@
 import Link from "next/link";
-import { dashboardTotals, listCases } from "@/lib/queries";
+import { buildQueue, ownerReports, type QRow } from "@/lib/queue";
+import { listCases } from "@/lib/queries";
 import { m0 } from "@/lib/format";
-import { OUTCOME_LABEL, TYPE_COLOR, TYPE_LABEL } from "@/lib/labels";
+import EmailReport from "./email-report";
 import { RunPanel } from "./controls";
 
 export const dynamic = "force-dynamic";
 
+function Row({ r, kind }: { r: QRow; kind: "action" | "review" | "none" }) {
+  const label =
+    r.state === "recovered" ? `Recovered ${m0(r.recovered)}` : r.state === "sent" ? "Sent ✓" : r.state === "needs_info" ? "Needs info" : r.state === "dismissed" ? "Dismissed" : "Review";
+  const cls = r.state === "sent" || r.state === "recovered" ? "done" : r.state === "open" && kind === "action" ? "primary-look" : "";
+  return (
+    <Link href={`/cases/${r.id}`} className={`qrow ${kind === "review" ? "review" : kind === "none" ? "muted-row" : ""}`}>
+      {kind === "action" && <div className="q-amt">{m0(r.amount)}<small>{r.monthly ? "per month" : "one-time"}</small></div>}
+      <div className="q-issue">{r.issue}</div>
+      {kind === "action" && <div className="q-owner">{r.owner}</div>}
+      {kind === "action" && <div className="q-conf">{r.confidence}</div>}
+      <div className="q-act"><span className={`qbtn ${cls}`}>{label}</span></div>
+    </Link>
+  );
+}
+
 export default function Dashboard() {
-  const t = dashboardTotals();
-  const items = listCases("audit");
-  const barTotal = Object.values(t.byType).reduce((a, b) => a + b, 0);
-  const annual = t.flaggedMonthly * 12 + t.flaggedOneTime;
+  const q = buildQueue();
+  const intake = listCases("intake");
+
+  if (q.rows.length === 0) {
+    return (
+      <>
+        <h1>Audit</h1>
+        <div className="card">
+          <p style={{ marginTop: 0 }}>No cases yet. Scan the records, then have the agent review them.</p>
+          <RunPanel mode="audit" />
+        </div>
+      </>
+    );
+  }
+
+  const monthly = q.action.filter((r) => r.monthly).reduce((s, r) => s + r.amount, 0);
+  const once = q.action.filter((r) => !r.monthly).reduce((s, r) => s + r.amount, 0);
+  const annual = monthly * 12 + once;
+  const sent = q.action.filter((r) => r.state === "sent" || r.state === "recovered").length;
+  const reports = ownerReports(q.action);
+  const flaggedIntake = intake.filter((x) => x.finding?.outcome === "flag");
 
   return (
     <>
-      <h1>Audit: what is leaking money</h1>
-      <p className="sub">
-        Records scanned: invoices, payments, vehicle and usage data, contracts. The scan finds suspicious items; the agent decides which are real waste; a person approves every action.
-      </p>
-      <RunPanel mode="audit" />
-
-      {items.length === 0 ? (
-        <div className="card">No cases yet. Click <b>1. Scan records</b>.</div>
-      ) : (
-        <>
-          <div className="grid g5" style={{ marginBottom: 16 }}>
-            <div className="tile"><div className="l">Waste flagged (first year)</div><div className="n">{m0(annual)}</div><div className="s">{t.flagged} cases the agent flagged</div></div>
-            <div className="tile"><div className="l">Recurring, per month</div><div className="n">{m0(t.flaggedMonthly)}</div><div className="s">stops when fixed</div></div>
-            <div className="tile"><div className="l">One-time recoverable</div><div className="n">{m0(t.flaggedOneTime)}</div><div className="s">to claim back</div></div>
-            <div className="tile"><div className="l">Agent said not waste / unsure</div><div className="n">{t.clear} / {t.review}</div><div className="s">{t.reviewed} of {t.cases} reviewed</div></div>
-            <div className="tile"><div className="l">Recovered so far</div><div className="n">{m0(t.recovered)}</div><div className="s">recorded by owners</div></div>
-          </div>
-
-          {barTotal > 0 && (
-            <div className="card">
-              <h2>Where the flagged waste is (first-year value)</h2>
-              <div className="bar">
-                {Object.entries(t.byType).map(([k, v]) => (
-                  <div key={k} style={{ width: `${(v / barTotal) * 100}%`, background: TYPE_COLOR[k] }} title={`${TYPE_LABEL[k]}: ${m0(v)}`} />
-                ))}
-              </div>
-              <div className="legend">
-                {Object.entries(t.byType).map(([k, v]) => (
-                  <span key={k}><span className="dot" style={{ background: TYPE_COLOR[k] }} />{TYPE_LABEL[k]} {m0(v)}</span>
-                ))}
-              </div>
-              <p className="how">Recurring items are counted for 12 months. Each amount is computed by code from the records; click a case to see how.</p>
+      <div className="hero-row">
+        <div className="hero">
+          <div className="l">Estimated first-year waste</div>
+          <div className="n">{m0(annual)}</div>
+          <div className="s">{m0(monthly)} per month recurring · {m0(once)} one-time · {q.action.length} cases</div>
+          {q.action.length > 0 && (
+            <div className="progress">
+              <div className="track"><div className="fill" style={{ width: `${(sent / q.action.length) * 100}%` }} /></div>
+              <span>{sent} of {q.action.length} actioned</span>
             </div>
           )}
-
-          <div className="card">
-            <h2>Cases ({items.length})</h2>
-            <table>
-              <thead><tr><th>Case</th><th>Type</th><th className="r">Amount</th><th>Agent says</th><th>What happened next</th></tr></thead>
-              <tbody>
-                {items.map(({ c, finding, decision, action }) => (
-                  <tr key={c.id}>
-                    <td><Link href={`/cases/${c.id}`}><b>{c.title}</b></Link><div className="small muted">{c.subtitle}</div></td>
-                    <td><span className="dot" style={{ background: TYPE_COLOR[c.type] }} />{TYPE_LABEL[c.type]}</td>
-                    <td className="r">{m0(c.headline_amount)}<div className="small muted">{c.recurrence === "monthly" ? "per month" : "one time"}</div></td>
-                    <td>
-                      {finding ? (<><span className={`chip ${finding.outcome}`}>{OUTCOME_LABEL[finding.outcome]}</span> <span className="small muted">{finding.confidence} confidence</span></>) : <span className="muted small">not reviewed</span>}
-                    </td>
-                    <td className="small">
-                      {action ? (action.status === "recovered" ? <span className="chip clear">Recovered {m0(action.recovered_amount)}</span> : <span className="chip blue">Sent to {action.owner}</span>)
-                        : decision ? <span className="chip gray">{decision.decision === "dismissed" ? "Dismissed" : decision.decision === "needs_info" ? "Needs more info" : "Approved"}</span>
-                        : finding ? <span className="muted">Waiting for a person</span> : ""}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        </div>
+        <div className="cta">
+          <EmailReport reports={reports.map((r) => ({ owner: r.owner, to: r.to, items: r.items.map(({ id, issue, amount, monthly, summary, ask }) => ({ id, issue, amount, monthly, summary, ask })) }))} />
+          <div className="owners">
+            {reports.map((r) => <div key={r.owner}><span>{r.owner}</span><span>{r.items.length} {r.items.length === 1 ? "case" : "cases"}</span></div>)}
           </div>
-        </>
+          <div className="small"><a href="#queue">Review one by one ↓</a></div>
+        </div>
+      </div>
+
+      <div className="section" id="queue">
+        <h2 className="group-title">Action required <span>({q.action.length})</span></h2>
+        {q.action.length === 0 ? <p className="muted small">Nothing to act on.</p> : (
+          <>
+            <div className="qhead"><div style={{ width: 120 }}>Amount</div><div style={{ flex: 1 }}>Issue</div><div style={{ width: 150 }}>Owner</div><div style={{ width: 80 }}>Confidence</div><div style={{ width: 140 }} /></div>
+            {q.action.map((r) => <Row key={r.id} r={r} kind="action" />)}
+          </>
+        )}
+      </div>
+
+      {q.review.length > 0 && (
+        <div className="section">
+          <h2 className="group-title">Needs review <span>({q.review.length})</span></h2>
+          {q.review.map((r) => <Row key={r.id} r={r} kind="review" />)}
+        </div>
+      )}
+
+      {q.unreviewed.length > 0 && (
+        <div className="section">
+          <h2 className="group-title">Not reviewed yet <span>({q.unreviewed.length})</span></h2>
+          <p className="small muted" style={{ marginTop: 0 }}>Open Demo controls and choose "Agent reviews all", or open a case.</p>
+          {q.unreviewed.map((r) => <Row key={r.id} r={r} kind="review" />)}
+        </div>
+      )}
+
+      {q.none.length > 0 && (
+        <div className="section">
+          <details className="strip">
+            <summary>No action needed ({q.none.length})<span>View</span></summary>
+            {q.none.map((r) => <Row key={r.id} r={r} kind="none" />)}
+          </details>
+        </div>
+      )}
+
+      {intake.length > 0 && (
+        <div className="banner-card">
+          <div style={{ flex: 1 }}>
+            <b>Pre-payment check</b> · {intake.length} invoices awaiting payment{flaggedIntake.length > 0 ? `, ${flaggedIntake.length} flagged (${m0(flaggedIntake.reduce((s, x) => s + (x.c.headline_amount ?? 0), 0))})` : ""}
+          </div>
+          <Link href="/prevent" className="btn-outline">Check invoices →</Link>
+        </div>
       )}
     </>
   );
