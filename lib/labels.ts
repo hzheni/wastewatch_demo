@@ -49,3 +49,21 @@ export const ACTION_INFO: Record<string, { owner: string; channel: string; label
     label: "Payment hold",
   },
 };
+
+// What we ask the owner to do, by case kind (first part of the case id).
+export const ASK_BY_KIND: Record<string, string> = {
+  dup: "Recover the second payment and confirm only one invoice is valid.",
+  rate: "Request a credit and bill at the contract rate going forward.",
+  dbl: "Stop paying this vendor and request a refund for amounts paid after termination.",
+  ins: "Remove the sold vehicles from the policy and refund the unearned premium.",
+  reg: "Find out why renewals were processed after the sale, and block future renewals.",
+  idle: "Confirm whether the units are needed. If not, return, sublease or redeploy them.",
+  fuel: "Check with the driver whether another container was filled.",
+  read: "Ask the vendor for a legible copy of the invoice.",
+};
+
+export const OWNER_EMAIL: Record<string, string> = {
+  "Accounts Payable": "accounts-payable@example.com",
+  "Fleet Operations": "fleet-operations@example.com",
+  "Risk and Insurance": "risk-insurance@example.com",
+};

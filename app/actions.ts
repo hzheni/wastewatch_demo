@@ -58,24 +58,40 @@ export async function decideAction(formData: FormData) {
   db.prepare("insert into decisions (case_id, finding_id, decision, reason, decided_by) values (?, ?, ?, ?, ?)").run(caseId, f.id, decision, reason || null, USER);
 
   if (decision === "approved") {
-    const saved: Draft | null = f.draft ? JSON.parse(f.draft) : null;
-    const draft = saved ?? buildDraft(c);
-    const info = ACTION_INFO[draft.kind];
-    const message = String(formData.get("message") ?? "").trim() || draft.body;
-    db.prepare("insert into actions (case_id, kind, owner, channel, subject, message, status) values (?, ?, ?, ?, ?, ?, 'sent')").run(
-      caseId,
-      draft.kind,
-      info.owner,
-      info.channel,
-      draft.subject,
-      message
-    );
+    approveCase(caseId, f, String(formData.get("message") ?? "").trim());
     // Prevention: approving a pre-payment flag puts the invoice on hold.
     if (c.mode === "intake" && c.invoice_id) db.prepare("update invoices set status = 'held' where id = ?").run(c.invoice_id);
   }
   // Prevention: a person agrees an invoice is fine, so it can go to payment.
   if (decision === "dismissed" && c.mode === "intake" && c.invoice_id) {
     db.prepare("update invoices set status = 'released' where id = ?").run(c.invoice_id);
+  }
+  refresh();
+}
+
+
+// Records the action for an approved case. Nothing is sent from here.
+function approveCase(caseId: string, f: FindingRow, message = "", channel?: string) {
+  const c = getCase(caseId);
+  if (!c) return;
+  const saved: Draft | null = f.draft ? JSON.parse(f.draft) : null;
+  const draft = saved ?? buildDraft(c);
+  const info = ACTION_INFO[draft.kind];
+  db.prepare("insert into actions (case_id, kind, owner, channel, subject, message, status) values (?, ?, ?, ?, ?, ?, 'sent')").run(
+    caseId, draft.kind, info.owner, channel ?? info.channel, draft.subject, message || draft.body
+  );
+}
+
+// "Mark as sent" on the owner email report: approves each included case.
+export async function markReportSentAction(owner: string, caseIds: string[]) {
+  for (const caseId of caseIds) {
+    const f = one<FindingRow>("select * from findings where case_id = ? order by created_at desc, rowid desc limit 1", caseId);
+    const already = one<{ n: number }>("select count(*) n from decisions where case_id = ?", caseId);
+    if (!f || (already?.n ?? 0) > 0) continue;
+    db.prepare("insert into decisions (case_id, finding_id, decision, reason, decided_by) values (?, ?, 'approved', ?, ?)").run(
+      caseId, f.id, `Included in the email report to ${owner}`, USER
+    );
+    approveCase(caseId, f, "", `Email report to ${owner}`);
   }
   refresh();
 }
