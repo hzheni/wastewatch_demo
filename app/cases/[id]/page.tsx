@@ -32,18 +32,16 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
 
   return (
     <>
-      <p className="small"><Link href={isIntake ? "/intake" : "/"}>← Back</Link></p>
+      <p className="small"><Link href={isIntake ? "/prevent" : "/"}>← Back</Link></p>
       <h1>{c.title}</h1>
       <p className="sub">
-        <span className="chip gray">{TYPE_LABEL[c.type]}</span>{" "}
-        <span className="chip gray">{isIntake ? "Pre-payment check" : "Audit"}</span> {c.subtitle}
+        <span className="chip gray">{TYPE_LABEL[c.type]}</span> {c.subtitle}
       </p>
 
       <div className="grid g2">
         <div>
-          {/* 1. What the agent concluded */}
+          {/* Finding */}
           <div className="card">
-            <h2>1. What the agent concluded</h2>
             {!finding ? (
               <ReviewButton caseId={c.id} />
             ) : (
@@ -52,97 +50,83 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
                   <b>{OUTCOME_LABEL[finding.outcome]}</b> · {finding.confidence} confidence<br />
                   {finding.summary}
                 </div>
-                <h3>Why</h3>
-                <ul style={{ margin: "0 0 0 18px", padding: 0 }}>{finding.reasons.map((r, i) => <li key={i}>{r}</li>)}</ul>
-                <h3>Evidence it cited</h3>
-                <table className="small">
-                  <tbody>{finding.evidence.map((e, i) => <tr key={i}><td style={{ width: 190 }}><b>{e.source}</b></td><td>{e.detail}</td></tr>)}</tbody>
-                </table>
-                <p className="small muted">Reviewed by <b>{run?.judge}</b>{run?.judge === "mock" ? " (simple rules, not an AI model)" : ""}.</p>
+                {finding.reasons.length > 0 && <ul style={{ margin: "12px 0 0 18px", padding: 0 }}>{finding.reasons.map((r, i) => <li key={i}>{r}</li>)}</ul>}
+                <p className="small muted" style={{ marginBottom: 0 }}>Reviewed by {run?.judge}{run?.judge === "mock" ? " (simple rules, not an AI model)" : ""}.</p>
               </>
             )}
           </div>
 
-          {/* 2. How it was checked */}
+          {/* Proof */}
           <div className="card">
-            <h2>2. How the case was checked</h2>
-            <p className="how">Each kind of check reads specific data, listed on each card. The cells that triggered a check are highlighted in section 3.</p>
-            {groupChecks(c.checks).map((g) => (
-              <div className="analysis" key={g.family.id}>
-                <div className="head">
-                  <b>{g.family.title}</b>
-                  <span className={`chip ${g.result === "fail" ? "flag" : g.result === "needs_review" ? "review" : "clear"}`}>{g.result === "fail" ? "Problem found" : g.result === "needs_review" ? "Unclear" : "Nothing found"}</span>
-                </div>
-                <div className="small muted">{g.family.what} <i>Reads: {g.family.reads}.</i></div>
-                {g.checks.map((k) => (
-                  <div className="check" key={k.rule_id}>
-                    <span className={`st ${k.result}`}>{k.result === "needs_review" ? "unclear" : k.result}</span>
-                    <span><b>{k.rule_id}</b> {k.title}<div className="small muted">{k.detail}</div></span>
-                  </div>
-                ))}
-              </div>
-            ))}
+            <h2>Proof in the data</h2>
             {trend && (
-              <div className="analysis">
-                <div className="head">
-                  <b>Trend comparison</b>
-                  <span className={`chip ${trend.verdict === "in_line" ? "clear" : "flag"}`}>{trend.verdict === "in_line" ? "In line with the past" : trend.pct > 0 ? "Above the usual" : "Below the usual"}</span>
-                </div>
-                <div className="small muted">Compares this number with the same measure over the past 12 months. <i>Reads: Monthly spend history.</i></div>
-                <p style={{ margin: "8px 0 2px" }}><b>{trend.title}</b></p>
+              <div style={{ marginBottom: 14 }}>
+                <div className="proof-title">{trend.title} <span className={`chip ${trend.verdict === "in_line" ? "clear" : "flag"}`}>{trend.verdict === "in_line" ? "In line with the past" : trend.pct > 0 ? "Above the usual" : "Below the usual"}</span></div>
                 <TrendChart t={trend} />
                 <p className="small" style={{ margin: "6px 0 0" }}>{trend.summary}</p>
-                <p className="small muted" style={{ margin: "2px 0 0" }}><b>What to notice:</b> {trend.reading}</p>
               </div>
             )}
-            {c.not_checked.length > 0 && (
-              <>
-                <h3>Code cannot decide these (this is where the agent and the person come in)</h3>
-                <ul className="small muted" style={{ margin: "0 0 0 18px", padding: 0 }}>{c.not_checked.map((n, i) => <li key={i}>{n}</li>)}</ul>
-              </>
-            )}
-          </div>
-
-          {/* 3. The data, with pointers */}
-          <div className="card">
-            <h2>3. The data, with the flagged cells highlighted</h2>
-            <p className="how">These are the source spreadsheets the agent read. Orange cells are exactly where a check, or the agent, found the problem. <Link href={`/data?case=${encodeURIComponent(c.id)}`}>Open the full spreadsheets</Link></p>
-            {SHEET_ORDER.filter((id) => anchors.some((a) => a.sheet === id)).map((id) => {
-              const sheet = loadSheet(id);
+            {SHEET_ORDER.filter((sid) => anchors.some((a) => a.sheet === sid)).map((sid) => {
+              const sheet = loadSheet(sid);
               return (
-                <div key={id} style={{ marginBottom: 14 }}>
-                  <div className="small"><b>{sheet.title}</b> <span className="muted">· {sheet.file} · from the {sheet.source.toLowerCase()}</span></div>
+                <div key={sid} style={{ marginBottom: 14 }}>
+                  <div className="proof-title">{sheet.title}</div>
                   <SheetView sheet={sheet} anchors={anchors} only limit={8} caseId={c.id} />
                 </div>
               );
             })}
-            {anchors.length === 0 && <p className="muted small">No specific cells to point at for this case.</p>}
+            {anchors.length === 0 && !trend && <p className="muted small">No specific cells to point at for this case.</p>}
+            {anchors.length > 0 && <p className="small" style={{ margin: 0 }}><Link href={`/data?case=${encodeURIComponent(c.id)}`}>Open in the Data tab →</Link></p>}
           </div>
 
-          {/* 4. Where the number comes from */}
+          {/* Amount */}
           <div className="card">
-            <h2>4. Where the dollar amount comes from</h2>
-            <p className="how">Computed by code from the cells above. The AI never calculates or changes it.</p>
-            <p><b>Method:</b> {c.sizing.method}</p>
+            <h2>Where the amount comes from</h2>
+            <p className="small muted" style={{ marginTop: 0 }}>{c.sizing.method} Computed by code, never by the AI.</p>
             <table>
               <tbody>
                 {c.sizing.lines.map((l, i) => (
                   <tr key={i}><td>{l.label}</td><td className="r">{m2(l.amount)}</td></tr>
                 ))}
-                <tr><td><b>Amount at risk {monthly ? "(per month, recurring)" : "(one time)"}</b></td><td className="r"><b>{m2(c.headline_amount)}</b></td></tr>
+                <tr><td><b>At risk {monthly ? "per month" : "one time"}</b></td><td className="r"><b>{m2(c.headline_amount)}</b></td></tr>
                 {monthly && <tr><td className="muted">Over 12 months</td><td className="r muted">{m0((c.headline_amount ?? 0) * 12)}</td></tr>}
               </tbody>
             </table>
           </div>
 
-          {/* 5. Documents */}
+          {/* Details, collapsed */}
+          <div className="card">
+            <details>
+              <summary>Checks run ({c.checks.length})</summary>
+              {groupChecks(c.checks).map((g) => (
+                <div className="analysis" key={g.family.id} style={{ marginTop: 10 }}>
+                  <div className="head">
+                    <b>{g.family.title}</b>
+                    <span className={`chip ${g.result === "fail" ? "flag" : g.result === "needs_review" ? "review" : "clear"}`}>{g.result === "fail" ? "Problem found" : g.result === "needs_review" ? "Unclear" : "Nothing found"}</span>
+                  </div>
+                  {g.checks.map((k) => (
+                    <div className="check" key={k.rule_id}>
+                      <span className={`st ${k.result}`}>{k.result === "needs_review" ? "unclear" : k.result}</span>
+                      <span><b>{k.rule_id}</b> {k.title}<div className="small muted">{k.detail}</div></span>
+                    </div>
+                  ))}
+                </div>
+              ))}
+              {c.not_checked.length > 0 && (
+                <>
+                  <h3>Left to the agent and a person</h3>
+                  <ul className="small muted" style={{ margin: "0 0 0 18px", padding: 0 }}>{c.not_checked.map((n, i) => <li key={i}>{n}</li>)}</ul>
+                </>
+              )}
+            </details>
+          </div>
+
           {(invoices.some((i) => i.image_file) || clauses.length > 0) && (
             <div className="card">
-              <h2>5. The original documents</h2>
-              {invoices.some((i) => i.image_file) && (
-                <>
-                  <p className="how">The invoice images are what the agent looks at, as a person would. Click to enlarge.</p>
-                  <div className="grid g3">
+              <details>
+                <summary>Original documents</summary>
+                {invoices.some((i) => i.image_file) && (
+                  <div className="grid g3" style={{ marginTop: 10 }}>
                     {invoices.filter((i) => i.image_file).slice(0, 3).map((i) => (
                       <div key={i.id}>
                         <a href={`/api/invoice-image/${i.image_file}`} target="_blank"><img className="inv" src={`/api/invoice-image/${i.image_file}`} alt={`Invoice ${i.invoice_no}`} /></a>
@@ -150,25 +134,24 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
                       </div>
                     ))}
                   </div>
-                </>
-              )}
-              {clauses.length > 0 && (
-                <>
-                  <h3>Contract clauses on file</h3>
-                  {clauses.map((cl, i) => (
-                    <p key={i} className="small" style={{ margin: "4px 0" }}><b>{vendorName(cl.vendor_id)} · {cl.heading}.</b> {cl.text}</p>
-                  ))}
-                </>
-              )}
+                )}
+                {clauses.length > 0 && (
+                  <>
+                    <h3>Contract clauses</h3>
+                    {clauses.map((cl, i) => (
+                      <p key={i} className="small" style={{ margin: "4px 0" }}><b>{vendorName(cl.vendor_id)} · {cl.heading}.</b> {cl.text}</p>
+                    ))}
+                  </>
+                )}
+              </details>
             </div>
           )}
 
-          {/* 5. Trace */}
           {events.length > 0 && (
             <div className="card">
               <details>
-                <summary>6. Audit trail: every step the agent took ({events.length})</summary>
-                <p className="small muted">Logged by the app, not by the agent. {run && run.cost_usd != null ? `Cost of this review: $${run.cost_usd.toFixed(4)}, ${run.turns} turns.` : ""}</p>
+                <summary>Audit trail ({events.length} steps)</summary>
+                <p className="small muted">Logged by the app, not by the agent. {run && run.cost_usd != null ? `Cost: $${run.cost_usd.toFixed(4)}, ${run.turns} turns.` : ""}</p>
                 {events.map((e) => (
                   <div key={e.id} style={{ marginBottom: 8 }}>
                     <b className="mono">{e.seq}. {e.tool_name}</b>{e.is_error ? " (error)" : ""}
@@ -183,17 +166,13 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
         {/* RIGHT: what a person can do */}
         <div>
           <div className="card" style={{ position: "sticky", top: 12 }}>
-            <h2>What happens next</h2>
-            {!finding && <p className="muted">Run the agent review first. Nothing can be approved until it has a finding.</p>}
+            <h2>Next step</h2>
+            {!finding && <p className="muted">Run the agent review first.</p>}
 
             {finding && !decision && (
               <>
                 <p className="small muted" style={{ marginTop: 0 }}>
-                  {raiseAnyway
-                    ? "The agent thinks this is fine. You can confirm that, or raise it anyway."
-                    : isIntake
-                    ? "Approving puts this invoice on hold so it is not paid, and sends the note below."
-                    : "Approving sends the action below to the owner. Nothing is sent before you click."}
+                  {raiseAnyway ? "The agent thinks this is fine." : isIntake ? "Approving holds this invoice." : "Nothing is sent until you approve."}
                 </p>
                 {draft && info && (
                   <form action={decideAction}>
@@ -203,7 +182,7 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
                     <div className="small"><b>Where:</b> {info.channel}</div>
                     <div className="small"><b>To:</b> {draft.to}</div>
                     <div className="small"><b>Subject:</b> {draft.subject}</div>
-                    <label>Draft message (edit if you like)</label>
+                    <label>Message (editable)</label>
                     <textarea name="message" defaultValue={draft.body} />
                     <div style={{ marginTop: 10 }}><button className={raiseAnyway ? "" : "primary"}>{raiseAnyway ? "Raise it anyway" : isIntake ? "Approve: hold payment and send" : `Approve: send to ${info.owner}`}</button></div>
                   </form>
@@ -253,7 +232,7 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
                 <label>{isIntake ? "Amount avoided" : "Record the amount recovered"}</label>
                 <input type="number" step="0.01" name="amount" required defaultValue={c.headline_amount ?? 0} />
                 <div style={{ marginTop: 8 }}><button className="ok">Mark as recovered</button></div>
-                <p className="small muted">In a real deployment this updates when the credit or refund posts. Here you record it by hand.</p>
+                
               </form>
             )}
 
@@ -264,7 +243,7 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
               </form>
             )}
 
-            {finding && <p className="small muted" style={{ marginTop: 14 }}>The agent has no ability to pay, send, hold, or cancel anything. Only the buttons here do, and only when a person clicks.</p>}
+            {finding && <p className="small muted" style={{ marginTop: 14 }}>The agent cannot pay, send, hold or cancel. Only these buttons can.</p>}
           </div>
         </div>
       </div>
